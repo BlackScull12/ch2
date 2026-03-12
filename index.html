@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+
+<title>Chat App</title>
+
+<style>
+
+body{
+font-family: Arial;
+margin:0;
+background:black;
+color:white;
+overflow:hidden;
+}
+
+#login{
+position:absolute;
+top:50%;
+left:50%;
+transform:translate(-50%,-50%);
+}
+
+#app{
+display:none;
+height:100vh;
+}
+
+#users{
+width:30%;
+height:100%;
+overflow:auto;
+border-right:1px solid gray;
+float:left;
+}
+
+#chat{
+width:70%;
+height:100%;
+float:left;
+display:flex;
+flex-direction:column;
+}
+
+.user{
+padding:15px;
+cursor:pointer;
+border-bottom:1px solid #333;
+}
+
+.user:hover{
+background:#222;
+}
+
+#messages{
+flex:1;
+overflow:auto;
+padding:20px;
+}
+
+.message{
+margin:10px 0;
+}
+
+#inputArea{
+display:flex;
+padding:10px;
+border-top:1px solid gray;
+}
+
+#messageInput{
+flex:1;
+padding:10px;
+font-size:16px;
+}
+
+#sendBtn{
+padding:10px;
+}
+
+/* hearts background */
+
+.hearts{
+position:fixed;
+width:100%;
+height:100%;
+z-index:-1;
+}
+
+.heart{
+position:absolute;
+bottom:-50px;
+font-size:20px;
+animation:floatUp linear infinite;
+}
+
+@keyframes floatUp{
+0%{transform:translateY(0);opacity:1;}
+100%{transform:translateY(-110vh);opacity:0;}
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="hearts" id="hearts"></div>
+
+<div id="login">
+<button id="loginBtn">Login with Google</button>
+</div>
+
+<div id="app">
+
+<div id="users"></div>
+
+<div id="chat">
+
+<div id="messages"></div>
+
+<div id="inputArea">
+<input id="messageInput" placeholder="Type message...">
+<button id="sendBtn">Send</button>
+</div>
+
+</div>
+
+</div>
+
+<script type="module">
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+
+import {
+getAuth,
+signInWithPopup,
+GoogleAuthProvider,
+onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+import {
+getFirestore,
+doc,
+setDoc,
+collection,
+getDocs,
+addDoc,
+query,
+onSnapshot
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+const firebaseConfig = {
+apiKey:"YOUR_API_KEY",
+authDomain:"YOUR_PROJECT.firebaseapp.com",
+projectId:"YOUR_PROJECT_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+
+const auth = getAuth();
+const db = getFirestore();
+
+const loginBtn = document.getElementById("loginBtn");
+const usersDiv = document.getElementById("users");
+const messagesDiv = document.getElementById("messages");
+const input = document.getElementById("messageInput");
+const sendBtn = document.getElementById("sendBtn");
+
+let currentUser;
+let chatUser;
+let chatId;
+
+loginBtn.onclick = () => {
+
+const provider = new GoogleAuthProvider();
+signInWithPopup(auth, provider);
+
+};
+
+onAuthStateChanged(auth, async user => {
+
+if(user){
+
+currentUser = user;
+
+document.getElementById("login").style.display="none";
+document.getElementById("app").style.display="block";
+
+await setDoc(doc(db,"users",user.uid),{
+name:user.displayName,
+email:user.email
+});
+
+loadUsers();
+
+}
+
+});
+
+async function loadUsers(){
+
+usersDiv.innerHTML="";
+
+const querySnapshot = await getDocs(collection(db,"users"));
+
+querySnapshot.forEach(docu=>{
+
+const data = docu.data();
+
+if(docu.id!==currentUser.uid){
+
+const div=document.createElement("div");
+div.className="user";
+div.innerText=data.name;
+
+div.onclick=()=>openChat(docu.id,data.name);
+
+usersDiv.appendChild(div);
+
+}
+
+});
+
+}
+
+function openChat(uid,name){
+
+chatUser=uid;
+
+chatId=[currentUser.uid,uid].sort().join("_");
+
+messagesDiv.innerHTML="";
+
+const q=query(collection(db,"chats",chatId,"messages"));
+
+onSnapshot(q,snapshot=>{
+
+messagesDiv.innerHTML="";
+
+snapshot.forEach(docu=>{
+
+const m=docu.data();
+
+const div=document.createElement("div");
+div.className="message";
+
+div.innerText=m.sender===currentUser.uid
+? "You: "+m.text
+: name+": "+m.text;
+
+messagesDiv.appendChild(div);
+
+});
+
+});
+
+}
+
+sendBtn.onclick=sendMessage;
+
+function sendMessage(){
+
+const text=input.value.trim();
+
+if(text==""||!chatUser) return;
+
+addDoc(collection(db,"chats",chatId,"messages"),{
+sender:currentUser.uid,
+text:text,
+timestamp:Date.now()
+});
+
+input.value="";
+
+}
+
+/* ENTER to send */
+
+input.addEventListener("keydown",e=>{
+
+if(e.key==="Enter"){
+e.preventDefault();
+sendMessage();
+}
+
+});
+
+/* flying hearts */
+
+function createHeart(){
+
+const heart=document.createElement("div");
+heart.className="heart";
+heart.innerHTML="❤️";
+
+heart.style.left=Math.random()*100+"vw";
+heart.style.animationDuration=(Math.random()*3+3)+"s";
+
+document.getElementById("hearts").appendChild(heart);
+
+setTimeout(()=>heart.remove(),6000);
+
+}
+
+setInterval(createHeart,300);
+
+</script>
+
+</body>
+
+</html>
